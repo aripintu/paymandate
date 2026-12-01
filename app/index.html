@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PayMandate — Scoped payment mandates for AI agents on Aevum</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap header-inner">
+    <div>
+      <h1>PayMandate</h1>
+      <p class="tagline">Scoped payment mandates for AI agents, settled in tUSD8 on QDay Aevum testnet.
+      An agent can only pay a <em>verified payee</em>, only up to your caps, only until expiry — and you can revoke instantly.</p>
+    </div>
+    <div class="wallet-box">
+      <span class="badge">Aevum testnet · chain 44005</span>
+      <button id="btnConnect" type="button">Connect Wallet</button>
+      <div id="accountDisplay" class="account">Not connected — lookups below still work read-only via public RPC.</div>
+      <div id="balanceDisplay" class="account"></div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="fatalError" class="notice error hidden"></div>
+  <div id="deployNotice" class="notice warn hidden">
+    Contracts not deployed yet — PayeeRegistry / MandatePay addresses are empty in the CONFIG block of
+    <code>app.js</code>. Fill them in after deployment to enable all actions. The page layout and demo flow below
+    already show exactly how the app works.
+  </div>
+  <div id="status" class="notice info hidden"></div>
+
+  <!-- 1. Payee Registry -->
+  <section class="card">
+    <h2>1 · Payee Registry <span class="hint">Confirmation of Payee</span></h2>
+    <p>Payees bind a unique human-readable name to their address. Before paying, anyone can resolve a name and
+    verify the address — payments in PayMandate can only ever go to a registered payee.</p>
+
+    <div class="grid">
+      <div>
+        <h3>Register my name</h3>
+        <label>Name <input id="regName" type="text" placeholder="e.g. acme-studio" maxlength="64"></label>
+        <button id="btnRegister" type="button">Register Payee Name</button>
+        <div id="myPayeeStatus" class="result"></div>
+      </div>
+      <div>
+        <h3>Look up a payee (read-only)</h3>
+        <label>Name <input id="lookupName" type="text" placeholder="name to verify"></label>
+        <button id="btnResolve" type="button">Resolve Name</button>
+        <div id="resolveResult" class="result"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Invoices -->
+  <section class="card">
+    <h2>2 · Invoices <span class="hint">binding amount, paid exactly once</span></h2>
+    <p>An invoice fixes payee + amount. It can be paid in full, exactly once — never partially, never twice,
+    never to a different payee.</p>
+    <div class="grid">
+      <div>
+        <h3>Create invoice</h3>
+        <label>Payee address <input id="invPayee" type="text" placeholder="0x… (must be registered)"></label>
+        <label>Amount (tUSD8) <input id="invAmount" type="number" min="0" step="0.000001" placeholder="25.00"></label>
+        <label>Memo <input id="invMemo" type="text" placeholder="e.g. INV-0142 logo design"></label>
+        <button id="btnCreateInvoice" type="button">Create Invoice</button>
+        <div id="createInvoiceResult" class="result"></div>
+      </div>
+      <div>
+        <h3>Invoice lookup (read-only)</h3>
+        <label>Invoice ID <input id="invId" type="number" min="1" step="1" placeholder="1"></label>
+        <button id="btnInvoiceLookup" type="button">Load Invoice</button>
+        <div id="invoiceResult" class="result"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Mandates -->
+  <section class="card">
+    <h2>3 · Mandates <span class="hint">scoped, capped, expiring escrow</span></h2>
+    <p>The owner delegates a narrow scope to one agent for one payee: a per-transaction cap, a total cap and an
+    expiry. The mandate is backed by a per-mandate tUSD8 escrow the owner funds.</p>
+    <div class="grid">
+      <div>
+        <h3>Create mandate</h3>
+        <label>Agent address <input id="manAgent" type="text" placeholder="0x… (the agent wallet)"></label>
+        <label>Payee address <input id="manPayee" type="text" placeholder="0x… (must be registered)"></label>
+        <label>Per-transaction cap (tUSD8) <input id="manPerTx" type="number" min="0" step="0.000001" placeholder="50"></label>
+        <label>Total cap (tUSD8) <input id="manTotal" type="number" min="0" step="0.000001" placeholder="200"></label>
+        <label>Expiry (days from now, 0 = no expiry) <input id="manExpiryDays" type="number" min="0" step="1" value="7"></label>
+        <button id="btnCreateMandate" type="button">Create Mandate</button>
+        <div id="createMandateResult" class="result"></div>
+      </div>
+      <div>
+        <h3>Fund mandate escrow</h3>
+        <label>Mandate ID <input id="fundMandateId" type="number" min="1" step="1" placeholder="1"></label>
+        <label>Amount (tUSD8) <input id="fundAmount" type="number" min="0" step="0.000001" placeholder="200"></label>
+        <button id="btnFund" type="button">Approve + Fund Escrow</button>
+        <div id="fundResult" class="result"></div>
+        <h3>Mandate lookup (read-only)</h3>
+        <label>Mandate ID <input id="manId" type="number" min="1" step="1" placeholder="1"></label>
+        <button id="btnMandateLookup" type="button">Load Mandate</button>
+        <div id="mandateResult" class="result"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Pay + controls -->
+  <section class="card">
+    <h2>4 · Agent Pay &amp; Owner Controls</h2>
+    <p><strong>Agent Pay</strong> must be called from the mandate's agent wallet; <strong>Owner Pay</strong> from the
+    owner's wallet. Both enforce every scope check on-chain. The owner can revoke a mandate instantly and withdraw
+    the leftover escrow (withdraw also works after expiry).</p>
+    <label>Mandate ID <input id="payMandateId" type="number" min="1" step="1" placeholder="1"></label>
+    <label>Invoice ID <input id="payInvoiceId" type="number" min="1" step="1" placeholder="1"></label>
+    <div class="row">
+      <button id="btnAgentPay" type="button">Agent Pay Invoice</button>
+      <button id="btnOwnerPay" type="button">Owner Pay Invoice</button>
+      <button id="btnRevoke" type="button" class="danger">Revoke Mandate</button>
+      <button id="btnWithdraw" type="button">Withdraw Escrow</button>
+    </div>
+    <div id="payResult" class="result"></div>
+  </section>
+
+  <section class="card">
+    <h2>Transaction log</h2>
+    <ul id="txLog" class="txlog"><li class="muted">No transactions yet this session.</li></ul>
+  </section>
+
+  <footer class="card">
+    <h2>Demo flow — the 6 steps for judges</h2>
+    <ol class="demoflow">
+      <li><strong>Connect Wallet</strong> (top right) — the app adds/switches MetaMask to QDay Aevum testnet (chain 44005, gas in tQDAY).</li>
+      <li><strong>Register a payee name</strong> in panel 1 with the payee wallet — this is the Confirmation-of-Payee identity an agent will pay.</li>
+      <li><strong>Resolve the name</strong> in panel 1 (works without a wallet) and check the verified address + explorer link before trusting it.</li>
+      <li><strong>Create an invoice</strong> in panel 2 for that payee (amount is binding), then load it by ID to show payee / amount / unpaid status.</li>
+      <li><strong>Create + fund a mandate</strong> in panel 3: owner scopes an agent to that payee with per-tx and total caps and an expiry, then funds the escrow (approve + fund).</li>
+      <li><strong>Pay as the agent</strong> in panel 4 (<em>Agent Pay</em>) and open the tx hash on the explorer; then try paying the same invoice again (it must fail), and let the owner <em>Revoke</em> + <em>Withdraw Escrow</em> to show instant control.</li>
+    </ol>
+    <p class="muted">Network: RPC <code>https://rpc-test.qday.info</code> · Explorer
+    <a href="https://explorer-test.qday.info" target="_blank" rel="noopener">explorer-test.qday.info</a> ·
+    tUSD8 <code>0x456569838f1d43009A91ebA4263147Afd7233483</code> (6 decimals). Testnet only — no real funds.</p>
+  </footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
