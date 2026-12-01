@@ -3,10 +3,15 @@
 **Scoped payment mandates for AI agents on QDay Aevum testnet** — an entry for
 the QDay Aevum Builder Challenge #1 (DoraHacks).
 
-> Status: contracts + unit tests (19/19), end-to-end demo flow verified on a
-> local Aevum fork against the real tUSD8, and a static frontend are done.
-> Testnet deployment addresses are filled in after the deploy step — see
-> [Instructions for judges](#instructions-for-judges).
+> **Status: LIVE on Aevum testnet (chain 44005).** Both contracts are deployed
+> and **verified on the explorer (Pass – Verified)**:
+> [PayeeRegistry](https://explorer-test.qday.info/address/0x3C993f542Dbd98A92489ae986765DcDa14cD3461)
+> (`0x3C993f542Dbd98A92489ae986765DcDa14cD3461`) ·
+> [MandatePay](https://explorer-test.qday.info/address/0x80F9f080575703A6d80681ad194245B4dD76E265)
+> (`0x80F9f080575703A6d80681ad194245B4dD76E265`).
+> A full end-to-end demo has been executed with real testnet transactions
+> (see [Live testnet run](#live-testnet-run-real-transactions)), the frontend
+> `CONFIG` points at the live contracts, and 19/19 unit tests pass.
 
 ## The problem
 
@@ -203,15 +208,18 @@ both addresses. Afterwards:
 1. Put the addresses into `app/app.js` → `CONFIG.PAYEE_REGISTRY_ADDRESS` /
    `CONFIG.MANDATE_PAY_ADDRESS`.
 2. Fill the contract table in [Instructions for judges](#instructions-for-judges).
-3. Explorer verification can be attempted with
+3. Verify the source on the explorer (done for this deployment — both
+   contracts show **Pass – Verified**, so the deployed bytecode matches this
+   repository's source):
    `forge verify-contract --chain-id 44005 --verifier blockscout --verifier-url https://explorer-test.qday.info/api`
-   (the starter kit reports verification as flaky on this explorer; the
-   addresses + this exact source repository are the fallback proof).
 
 ## Demo flow
 
 The 6-step flow shown in the demo video — also encoded as
-`test/E2EDemo.t.sol` so it can be re-run, not just watched:
+`test/E2EDemo.t.sol` so it can be re-run, not just watched. The amounts below
+are the **scripted, reproducible fork/local version**; the same flow was also
+executed live on testnet with smaller faucet-sized amounts — see
+[Live testnet run](#live-testnet-run-real-transactions) directly below.
 
 1. **Register payee** — the payee registers the name `acme-studio` in
    `PayeeRegistry`; the UI resolves the name back to the address
@@ -227,6 +235,39 @@ The 6-step flow shown in the demo video — also encoded as
    `PaymentExecuted` is emitted with a verifiable transaction hash.
 6. **Revoke & recover** — the owner revokes the mandate and withdraws the
    remaining **180 tUSD8** escrow; the agent can no longer pay anything.
+
+### Live testnet run (real transactions)
+
+The same flow, executed live on Aevum testnet on 1 Dec 2026 from dedicated
+testnet-only wallets funded by the QDay faucet (1 tQDAY + 5 tUSD8), so the
+amounts are smaller than the scripted version above. Roles: owner
+`0xF1E59395175Ae4Ad233586EE8670948abb73d4c8`, agent
+`0xcE079b73C45AD7d023500245857A7B303E8fE0Db`, payee
+`0xA62DCC3188B630449353c63B323514FF5216E6EB`. Before the run, the owner sent
+0.15 tQDAY gas to the agent
+([tx](https://explorer-test.qday.info/tx/0xd76ea717646e1d8cacc4e52bb51949731945fd57148a1730649791d8b6a8028f))
+and to the payee
+([tx](https://explorer-test.qday.info/tx/0xa014b527d013c8a601719db5f0f851c6e3d694ae694a1bac22d38fbd9e6ede98)).
+
+| Step | Live amounts | Transaction |
+|---|---|---|
+| Deploy PayeeRegistry | — | [0x5820732e…bb9d19](https://explorer-test.qday.info/tx/0x5820732e269c6336253bd4778a78630bc6d1cfa0a53d883cc7625ec854bb9d19) |
+| Deploy MandatePay | — | [0x0c00d7c2…f79766](https://explorer-test.qday.info/tx/0x0c00d7c21269b4becce2d796f9b013f4307c48f13602109c73a3110c86f79766) |
+| 1. Register payee `acme-studio` | — | [0xf60260de…77c4a](https://explorer-test.qday.info/tx/0xf60260de366611c4025057962a7f2f2ceb1983167add7f33f7e8d2a44c777c4a) |
+| 2. Create invoice #1 ("INV-0001 logo design") | 2 tUSD8 | [0x5f83f4bb…17328](https://explorer-test.qday.info/tx/0x5f83f4bb6e6018d55aadd8593174ce8afc709256bd5da9753c24b5b355e17328) |
+| 3. Create mandate #1 | per-tx cap 3 tUSD8, total cap 4 tUSD8, expiry +7 days | [0x6b0979d0…5601c](https://explorer-test.qday.info/tx/0x6b0979d0b10aaa0ef9a212b8a52e6ef18a5c0bd3387659aaab8641774e55601c) |
+| 4a. Approve tUSD8 | 4 tUSD8 | [0xa80d3f68…3eb24](https://explorer-test.qday.info/tx/0xa80d3f68ddcb5823ba0432cd54990a4af2bffba2e75ddaf6120633549573eb24) |
+| 4b. Fund mandate escrow | 4 tUSD8 | [0x3eec7406…4ef31](https://explorer-test.qday.info/tx/0x3eec740682a7a7ee0e8fa105cacb83648cbfaef675c365cff63413cbf4c4ef31) |
+| 5. Agent pays invoice #1 (`agentPay`) | 2 tUSD8 | [0x106e31cc…362f8](https://explorer-test.qday.info/tx/0x106e31ccba8e7a1f0d961684d8f392e1729e97ba8d0296b9df05ba7bac4362f8) |
+
+**Verified post-state (read back from chain after the run):**
+
+- Payee tUSD8 balance = **2.0** — received exactly the 2 tUSD8 invoice amount
+  (owner tUSD8 = 1.0, i.e. 5 faucet − 4 escrowed).
+- `resolve("acme-studio")` returns the payee address above.
+- Invoice #1: `paid = true`, `paidBy` = the agent, `mandateId = 1`.
+- Mandate #1: `spent = 2 tUSD8`, escrow remaining = 2 tUSD8,
+  `revoked = false`.
 
 ## Frontend (`app/`)
 
@@ -249,33 +290,43 @@ testnet through ethers.js v6 (CDN) and MetaMask:
   required. All tUSD8 amounts use 6 decimals.
 
 Contract addresses live in a single `CONFIG` object at the top of
-`app/app.js`. While they are empty the page shows a "contracts not deployed
-yet" notice and disables write actions; after deployment everything
-enables.
+`app/app.js`, already filled with the live testnet deployment below. (If
+the addresses are ever cleared, the page shows a "contracts not deployed
+yet" notice and disables write actions.)
 
 ## Instructions for judges
 
-> Placeholders below are filled in immediately after the testnet deploy;
-> the deploy is a single command (see [Deploy](#deploy-to-aevum-testnet)).
+> The deployment below is **live** — every address, hash and value in this
+> section is real Aevum testnet state you can check independently.
 
-**Contracts on Aevum testnet (chain 44005):**
+**Contracts on Aevum testnet (chain 44005)** — both PayMandate contracts are
+**verified on the explorer (Pass – Verified)**, so you can read the exact
+source of this repository and interact with the contracts directly on their
+explorer pages:
 
 | Contract | Address |
 |---|---|
-| PayeeRegistry | 0x3C993f542Dbd98A92489ae986765DcDa14cD3461 |
-| MandatePay | 0x80F9f080575703A6d80681ad194245B4dD76E265 |
+| PayeeRegistry | [0x3C993f542Dbd98A92489ae986765DcDa14cD3461](https://explorer-test.qday.info/address/0x3C993f542Dbd98A92489ae986765DcDa14cD3461) |
+| MandatePay | [0x80F9f080575703A6d80681ad194245B4dD76E265](https://explorer-test.qday.info/address/0x80F9f080575703A6d80681ad194245B4dD76E265) |
 | tUSD8 (QDay's token) | `0x456569838f1d43009A91ebA4263147Afd7233483` |
 
-**Deployment transactions:** PayeeRegistry: 0x5820732e269c6336253bd4778a78630bc6d1cfa0a53d883cc7625ec854bb9d19, MandatePay: 0x0c00d7c21269b4becce2d796f9b013f4307c48f13602109c73a3110c86f79766
+**Deployment transactions:**
+[PayeeRegistry](https://explorer-test.qday.info/tx/0x5820732e269c6336253bd4778a78630bc6d1cfa0a53d883cc7625ec854bb9d19) ·
+[MandatePay](https://explorer-test.qday.info/tx/0x0c00d7c21269b4becce2d796f9b013f4307c48f13602109c73a3110c86f79766)
+
+**Live demo run:** the full flow was executed on testnet with real
+transactions (invoice 2 tUSD8, caps 3 / 4 tUSD8, escrow 4 tUSD8, agent paid
+2 tUSD8, payee balance +2 tUSD8) — step-by-step hashes and the verified
+post-state are in [Live testnet run](#live-testnet-run-real-transactions).
 
 **Try it in 2 minutes (read-only, no wallet):**
 
 1. Serve the frontend: `python3 -m http.server -d app 8080`, open
    http://localhost:8080.
 2. In **Payee Registry**, resolve `acme-studio` → the demo payee address.
-3. In **Invoices**, look up invoice #1: 120 tUSD8, paid, paid-by the agent.
-4. In **Mandates**, look up mandate #1: caps 150 / 300, spent 120, escrow
-   history, expiry. Every value links to
+3. In **Invoices**, look up invoice #1: 2 tUSD8, paid, paid-by the agent.
+4. In **Mandates**, look up mandate #1: caps 3 / 4 tUSD8, spent 2, escrow
+   remaining 2, expiry +7 days from creation. Every value links to
    https://explorer-test.qday.info for independent verification.
 
 **Try it with a wallet (testnet funds only):**
